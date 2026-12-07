@@ -89,6 +89,11 @@ ALTER TABLE public.classes
 ALTER TABLE public.students
   ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true;
 
+-- 7. Revoke anonymous RPC execution of RLS helper functions
+REVOKE EXECUTE ON FUNCTION public.get_my_role() FROM anon;
+REVOKE EXECUTE ON FUNCTION public.get_my_school_id() FROM anon;
+REVOKE EXECUTE ON FUNCTION public.is_super_admin() FROM anon;
+
 DROP POLICY IF EXISTS "attendance_update_teacher_assigned_class" ON public.attendance_logs;
 CREATE POLICY "attendance_update_teacher_assigned_class" ON public.attendance_logs
   FOR UPDATE USING (
@@ -144,3 +149,8 @@ ALTER TABLE public.classes
 
 ALTER TABLE public.students
   ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true;
+
+-- 7. Revoke anonymous RPC execution of RLS helper functions
+REVOKE EXECUTE ON FUNCTION public.get_my_role() FROM anon;
+REVOKE EXECUTE ON FUNCTION public.get_my_school_id() FROM anon;
+REVOKE EXECUTE ON FUNCTION public.is_super_admin() FROM anon;
