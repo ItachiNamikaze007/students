@@ -167,7 +167,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json(
             {
               error:
-                "Student Roll No / Admission ID not found. Try DPMS-10A-01 or click 1-Click Demo Login.",
+                "Student Roll No / Admission ID not found.",
             },
             { status: 401 }
           );
@@ -194,7 +194,7 @@ export async function POST(req: NextRequest) {
         if (!matchedProfile) {
           return NextResponse.json(
             {
-              error: `No ${role.replace("_", " ")} account matched '${body.identifier}'. Use 1-Click Demo Login or generated credentials.`,
+              error: `No ${role.replace("_", " ")} account matched '${body.identifier}'. Please check your credentials.`,
             },
             { status: 401 }
           );

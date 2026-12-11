@@ -7,7 +7,6 @@ import {
   ArrowRight,
   BarChart3,
   BookOpenCheck,
-  CheckCircle2,
   ClipboardCheck,
   GraduationCap,
   Lock,
@@ -22,47 +21,31 @@ import { UserRole } from "@/types/database";
 import { cn } from "@/lib/utils";
 import { ROLE_HOME_PATH } from "@/lib/rbac-config";
 
-type RoleTab = "student" | "teacher" | "principal" | "super_admin";
+type RoleTab = "student" | "teacher" | "principal";
 
 const ROLE_TABS: Array<{
   id: RoleTab;
   label: string;
   identifierLabel: string;
   identifierPlaceholder: string;
-  defaultIdentifier: string;
-  demoCaption: string;
 }> = [
   {
     id: "student",
     label: "Student",
     identifierLabel: "Roll No / Admission ID or Email",
     identifierPlaceholder: "DPMS-10A-01 or aarav.verma@student.dpms.in",
-    defaultIdentifier: "DPMS-10A-01",
-    demoCaption: "Demo: Aarav Verma (Class 10-A, Roll #1)",
   },
   {
     id: "teacher",
     label: "Teacher",
     identifierLabel: "Teacher Email / Employee ID",
     identifierPlaceholder: "anita.sharma@dpmsgwalior.edu.in or TCH-101",
-    defaultIdentifier: "anita.sharma@dpmsgwalior.edu.in",
-    demoCaption: "Demo: Mrs. Anita Sharma (Class 10-A)",
   },
   {
     id: "principal",
     label: "Principal",
     identifierLabel: "Principal Email",
     identifierPlaceholder: "principal@dpmsgwalior.edu.in",
-    defaultIdentifier: "principal@dpmsgwalior.edu.in",
-    demoCaption: "Demo: Dr. Arvind Kulshreshtha (DPMS Gwalior)",
-  },
-  {
-    id: "super_admin",
-    label: "Super Admin",
-    identifierLabel: "Admin Email",
-    identifierPlaceholder: "admin@schoolpulse.in",
-    defaultIdentifier: "admin@schoolpulse.in",
-    demoCaption: "Demo: Vikramaditya Mehta (SaaS Owner)",
   },
 ];
 
@@ -81,7 +64,7 @@ const FEATURE_CARDS = [
   },
   {
     title: "Exam & Marks Portal",
-    desc: "UT-1, Half-Yearly, UT-2 & Annual CBSE gradebook",
+    desc: "3-term CBSE/ICSE gradebook with formal A4 marksheets",
     icon: BookOpenCheck,
     color: "text-amber-400",
   },
@@ -118,7 +101,11 @@ export function LoginClient() {
 
   const tabConfig = ROLE_TABS.find((t) => t.id === activeTab)!;
 
-  async function completeLogin(role: UserRole, customIdentifier?: string, customPassword?: string) {
+  async function completeLogin(
+    role: UserRole,
+    customIdentifier: string,
+    customPassword: string
+  ) {
     setLoading(true);
     setError(null);
     try {
@@ -129,7 +116,7 @@ export function LoginClient() {
           role,
           identifier: customIdentifier,
           password: customPassword,
-          isDemo: !customIdentifier,
+          isDemo: false,
         }),
       });
       const data = await res.json();
@@ -158,6 +145,10 @@ export function LoginClient() {
     e.preventDefault();
     if (!identifier.trim()) {
       setError(`Please enter your ${tabConfig.identifierLabel}.`);
+      return;
+    }
+    if (!password) {
+      setError("Please enter your password.");
       return;
     }
     await completeLogin(activeTab, identifier.trim(), password);
@@ -238,20 +229,21 @@ export function LoginClient() {
               Sign in to your account
             </h2>
             <p className="text-sm text-slate-400">
-              Select your role tab below to access your dedicated workspace.
+              Select your role tab below to access your school workspace.
             </p>
             {nextParam && (
               <p className="text-xs text-amber-400">
-                Please sign in to access <code>{nextParam}</code>.
+                Please sign in with an authorized account to access{" "}
+                <code>{nextParam}</code>.
               </p>
             )}
           </div>
 
-          {/* 4 Role Tabs */}
+          {/* 3 Public Role Tabs: Student, Teacher, Principal */}
           <div
             role="tablist"
             aria-label="Select Role"
-            className="grid grid-cols-4 gap-1.5 rounded-xl border border-slate-800 bg-slate-900/90 p-1"
+            className="grid grid-cols-3 gap-1.5 rounded-xl border border-slate-800 bg-slate-900/90 p-1"
           >
             {ROLE_TABS.map((tab) => {
               const active = activeTab === tab.id;
@@ -266,7 +258,7 @@ export function LoginClient() {
                     setError(null);
                   }}
                   className={cn(
-                    "rounded-lg py-2 px-1.5 text-xs font-semibold transition-all text-center",
+                    "rounded-lg py-2 px-2 text-xs font-semibold transition-all text-center",
                     active
                       ? "bg-emerald-600 text-white shadow-sm"
                       : "text-slate-400 hover:text-white hover:bg-slate-800/70"
@@ -321,34 +313,6 @@ export function LoginClient() {
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </form>
-
-            {process.env.NEXT_PUBLIC_DEMO_MODE !== "false" && (
-              <>
-                <div className="relative flex py-1 items-center">
-                  <div className="flex-grow border-t border-slate-800" />
-                  <span className="shrink mx-3 text-[11px] uppercase tracking-wider text-slate-500">
-                    Instant Preview
-                  </span>
-                  <div className="flex-grow border-t border-slate-800" />
-                </div>
-
-                <div className="space-y-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={loading}
-                    onClick={() => completeLogin(activeTab)}
-                    className="w-full bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-emerald-500/30"
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    1-Click Demo Login ({tabConfig.label})
-                  </Button>
-                  <p className="text-[11px] text-center text-slate-400">
-                    {tabConfig.demoCaption}
-                  </p>
-                </div>
-              </>
-            )}
           </div>
         </div>
       </div>

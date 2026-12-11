@@ -19,6 +19,10 @@ function normalizeCookieRole(raw: string | undefined): UserRole | null {
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  const isSuperAdminLogin =
+    pathname === "/super-admin/login" ||
+    pathname.startsWith("/super-admin/login/");
+
   const isGuardedPath =
     pathname.startsWith("/super-admin") ||
     pathname.startsWith("/principal") ||
@@ -97,12 +101,31 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // Layer 2A: Unauthenticated users -> redirect to /login
+  // Layer 2A: Unauthenticated users -> allow /super-admin/login, otherwise redirect away to /login
   if (!activeRole) {
+    if (isSuperAdminLogin) {
+      return response;
+    }
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
-    loginUrl.searchParams.set("next", pathname);
+    if (!pathname.startsWith("/super-admin")) {
+      loginUrl.searchParams.set("next", pathname);
+    } else {
+      loginUrl.searchParams.set("unauthorized", "1");
+    }
     return NextResponse.redirect(loginUrl);
+  }
+
+  // Handle authenticated users hitting /super-admin/login
+  if (isSuperAdminLogin) {
+    const destUrl = request.nextUrl.clone();
+    if (activeRole === "super_admin") {
+      destUrl.pathname = "/super-admin";
+    } else {
+      destUrl.pathname = ROLE_HOME_PATH[activeRole];
+      destUrl.searchParams.set("unauthorized", "1");
+    }
+    return NextResponse.redirect(destUrl);
   }
 
   // Layer 2B: Subscription Gate (Super Admin always retains access)

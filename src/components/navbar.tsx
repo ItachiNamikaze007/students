@@ -118,7 +118,7 @@ export function Navbar({ school, user }: NavbarProps) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ logout: true }),
     });
-    router.push("/login");
+    router.push(user.role === "super_admin" ? "/super-admin/login" : "/login");
     router.refresh();
   }
 

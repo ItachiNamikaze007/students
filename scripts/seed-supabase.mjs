@@ -413,10 +413,13 @@ async function run() {
 
   console.log("\n✅ Seed complete!");
   console.log("   School ID:", school.id);
-  console.log("   Super Admin:", "admin@schoolpulse.in /", DEMO_PASSWORD, `(uid: ${superAdminId})`);
-  console.log("   Principal:  ", "principal@dpmsgwalior.edu.in /", DEMO_PASSWORD, `(uid: ${principalId})`);
-  console.log("   Teacher:    ", "anita.sharma@dpmsgwalior.edu.in (or TCH-101) /", DEMO_PASSWORD);
-  console.log("   Student:    ", "DPMS-10A-01 (or aarav.verma@student.dpms.in) /", DEMO_PASSWORD);
+  console.log("   Super Admin (/super-admin/login):", "admin@schoolpulse.in /", DEMO_PASSWORD, `(uid: ${superAdminId})`);
+  console.log("   Principal (/login):              ", "principal@dpmsgwalior.edu.in /", DEMO_PASSWORD, `(uid: ${principalId})`);
+  console.log("   Teacher 10-A (/login):           ", "anita.sharma@dpmsgwalior.edu.in (or TCH-101) /", DEMO_PASSWORD);
+  console.log("   Teacher 10-B (/login):           ", "rajesh.verma@dpmsgwalior.edu.in (or TCH-102) /", DEMO_PASSWORD);
+  for (const st of studentDefs) {
+    console.log(`   Student #${st.roll_no} (/login):             `, `${st.email} (or ${st.admission_id}) /`, DEMO_PASSWORD);
+  }
 }
 
 run().catch((err) => {
