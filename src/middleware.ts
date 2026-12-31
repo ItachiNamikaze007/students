@@ -47,6 +47,7 @@ async function verifySignedCtx(
   role: UserRole;
   subStatus?: string;
   trialEndsAt?: string;
+  mustChangePassword?: boolean;
 } | null> {
   if (!rawCookie || !rawCookie.includes(".")) return null;
   const [payloadB64, sig] = rawCookie.split(".");
@@ -56,7 +57,13 @@ async function verifySignedCtx(
     if (sig !== expected) return null;
     const decoded = JSON.parse(
       Buffer.from(payloadB64, "base64url").toString("utf8")
-    ) as { role?: string; subStatus?: string; trialEndsAt?: string; exp?: number };
+    ) as {
+      role?: string;
+      subStatus?: string;
+      trialEndsAt?: string;
+      mustChangePassword?: boolean;
+      exp?: number;
+    };
     if (!decoded.exp || Date.now() > decoded.exp) return null;
     const role = normalizeCookieRole(decoded.role);
     if (!role) return null;
@@ -64,6 +71,7 @@ async function verifySignedCtx(
       role,
       subStatus: decoded.subStatus,
       trialEndsAt: decoded.trialEndsAt,
+      mustChangePassword: Boolean(decoded.mustChangePassword),
     };
   } catch {
     return null;
@@ -107,6 +115,7 @@ export async function middleware(request: NextRequest) {
   let trialEndsAt = demoEnabled
     ? request.cookies.get("sp_trial_ends_at")?.value
     : undefined;
+  let mustChangePassword = false;
   let response = NextResponse.next({ request });
 
   const hasSupabaseToken = request.cookies
@@ -123,6 +132,7 @@ export async function middleware(request: NextRequest) {
       activeRole = cached.role;
       subStatus = cached.subStatus;
       trialEndsAt = cached.trialEndsAt;
+      mustChangePassword = Boolean(cached.mustChangePassword);
     } else {
       const supabase = createServerClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -155,12 +165,13 @@ export async function middleware(request: NextRequest) {
       if (user && user.email_confirmed_at) {
         const { data: profile } = await supabase
           .from("profiles")
-          .select("role, is_active, school:schools(subscription_status, trial_ends_at)")
+          .select("role, is_active, must_change_password, school:schools(subscription_status, trial_ends_at)")
           .eq("id", user.id)
           .single();
 
         if (profile && profile.is_active !== false) {
           activeRole = normalizeCookieRole(profile.role);
+          mustChangePassword = Boolean(profile.must_change_password);
           const schoolObj = Array.isArray(profile.school)
             ? profile.school[0]
             : profile.school;
@@ -174,6 +185,7 @@ export async function middleware(request: NextRequest) {
                 role: activeRole,
                 subStatus,
                 trialEndsAt,
+                mustChangePassword,
                 exp: Date.now() + 60_000,
               })
             ).toString("base64url");
@@ -215,6 +227,13 @@ export async function middleware(request: NextRequest) {
       destUrl.searchParams.set("unauthorized", "1");
     }
     return NextResponse.redirect(destUrl);
+  }
+
+  // Force first-login password change before allowing access to dashboards
+  if (mustChangePassword && pathname !== "/change-password") {
+    const changeUrl = request.nextUrl.clone();
+    changeUrl.pathname = "/change-password";
+    return NextResponse.redirect(changeUrl);
   }
 
   // Layer 2B: Subscription Gate (Super Admin always retains access)

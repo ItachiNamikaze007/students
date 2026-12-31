@@ -100,6 +100,10 @@ export function LoginClient() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotMsg, setForgotMsg] = useState<string | null>(null);
+  const [forgotLoading, setForgotLoading] = useState(false);
 
   const tabConfig = ROLE_TABS.find((t) => t.id === activeTab)!;
 
@@ -128,11 +132,14 @@ export function LoginClient() {
       }
 
       const home = ROLE_HOME_PATH[role];
-      const target =
-        nextParam &&
-        (nextParam === home || nextParam.startsWith(`${home}/`))
-          ? nextParam
-          : home;
+      const target = data.mustChangePassword
+        ? "/change-password"
+        : data.redirectPath === "/change-password"
+        ? "/change-password"
+        : nextParam &&
+          (nextParam === home || nextParam.startsWith(`${home}/`))
+        ? nextParam
+        : home;
 
       router.push(target);
       router.refresh();
@@ -154,6 +161,34 @@ export function LoginClient() {
       return;
     }
     await completeLogin(activeTab, identifier.trim(), password);
+  }
+
+  async function handleForgotPassword(e: React.FormEvent) {
+    e.preventDefault();
+    const targetId = forgotEmail.trim() || identifier.trim();
+    if (!targetId) {
+      setForgotMsg("Please enter your registered email address or Login ID.");
+      return;
+    }
+    setForgotLoading(true);
+    setForgotMsg(null);
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier: targetId, role: activeTab }),
+      });
+      const data = await res.json();
+      setForgotMsg(
+        data.message ||
+          data.error ||
+          "Password reset instructions have been processed."
+      );
+    } catch {
+      setForgotMsg("Network error sending reset email.");
+    } finally {
+      setForgotLoading(false);
+    }
   }
 
   return (
@@ -327,6 +362,52 @@ export function LoginClient() {
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </form>
+
+            <div className="pt-2 border-t border-slate-800 space-y-3">
+              <button
+                type="button"
+                data-testid="forgot-password-link"
+                onClick={() => {
+                  setForgotOpen((v) => !v);
+                  setForgotMsg(null);
+                  if (!forgotEmail && identifier) setForgotEmail(identifier);
+                }}
+                className="w-full text-center text-xs font-medium text-emerald-400 hover:text-emerald-300 underline underline-offset-4"
+              >
+                Forgot Password?
+              </button>
+
+              {forgotOpen && (
+                <form
+                  onSubmit={handleForgotPassword}
+                  data-testid="forgot-password-form"
+                  className="rounded-xl border border-slate-800 bg-slate-950/70 p-3 space-y-2.5"
+                >
+                  <p className="text-[11px] text-slate-400">
+                    Enter your registered email or Login ID to receive a reset link
+                    via Supabase Auth.
+                  </p>
+                  <Input
+                    value={forgotEmail}
+                    onChange={(e) => setForgotEmail(e.target.value)}
+                    placeholder={tabConfig.identifierPlaceholder}
+                    className="h-9 bg-slate-900 border-slate-800 text-xs text-white placeholder:text-slate-500"
+                  />
+                  <Button
+                    type="submit"
+                    size="sm"
+                    variant="secondary"
+                    disabled={forgotLoading}
+                    className="w-full"
+                  >
+                    {forgotLoading ? "Sending reset link..." : "Send Reset Link"}
+                  </Button>
+                  {forgotMsg && (
+                    <p className="text-[11px] text-emerald-300">{forgotMsg}</p>
+                  )}
+                </form>
+              )}
+            </div>
           </div>
         </div>
       </div>

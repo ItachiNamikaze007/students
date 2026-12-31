@@ -24,6 +24,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { BulkImportModal } from "./bulk-import-modal";
 import {
   AuditLog,
   LeaveRequest,
@@ -205,6 +206,11 @@ export function PrincipalDashboardClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <BulkImportModal
+            role="principal"
+            classes={classOverviews.map((c) => c.cls)}
+            triggerLabel="Bulk Import (CSV)"
+          />
           <Link href="/principal/teachers">
             <Button size="sm" variant="outline">
               <UserCheck className="h-4 w-4" />

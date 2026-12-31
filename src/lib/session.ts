@@ -51,7 +51,7 @@ export const getOptionalSessionContext = cache(async (): Promise<SessionContext 
       const { data: profile } = await admin
         .from("profiles")
         .select(
-          "id, school_id, role, full_name, phone, email, employee_id, is_active, school:schools(id, name, board, city, plan_tier, subscription_status, trial_ends_at, razorpay_sub_id, created_at)"
+          "id, school_id, role, full_name, phone, email, employee_id, is_active, must_change_password, school:schools(id, name, board, city, plan_tier, subscription_status, trial_ends_at, razorpay_sub_id, created_at)"
         )
         .eq("id", user.id)
         .single();
@@ -70,6 +70,7 @@ export const getOptionalSessionContext = cache(async (): Promise<SessionContext 
             email: profile.email,
             employee_id: profile.employee_id,
             is_active: profile.is_active,
+            must_change_password: Boolean(profile.must_change_password),
           };
           let resolvedStudentId =
             studentCookie || "55555555-5555-4555-8555-555555550101";

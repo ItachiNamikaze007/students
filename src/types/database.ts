@@ -44,6 +44,7 @@ export interface Profile {
   phone: string | null;
   email: string;
   is_active?: boolean;
+  must_change_password?: boolean;
   employee_id?: string;
   temp_password?: string;
   assigned_class_ids?: string[];

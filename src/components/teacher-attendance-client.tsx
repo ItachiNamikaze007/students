@@ -23,6 +23,7 @@ import { Card, CardContent } from "./ui/card";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { BulkImportModal } from "./bulk-import-modal";
 import {
   AttendanceRegisterGrid,
   getMonthLabel,
@@ -536,6 +537,12 @@ export function TeacherAttendanceClient({
                 {dirtyDates.size} Unsaved Date{dirtyDates.size === 1 ? "" : "s"}
               </Badge>
             )}
+
+            <BulkImportModal
+              role="teacher"
+              classes={classes}
+              triggerLabel="Bulk Import (CSV)"
+            />
           </div>
 
           <div>

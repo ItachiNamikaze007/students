@@ -116,7 +116,7 @@ export async function POST(req: NextRequest) {
 
       const { data: profile } = await admin
         .from("profiles")
-        .select("role, school_id, is_active")
+        .select("role, school_id, is_active, must_change_password")
         .eq("id", data.user.id)
         .single();
 
@@ -148,7 +148,10 @@ export async function POST(req: NextRequest) {
       const res = NextResponse.json({
         ok: true,
         role: dbRole,
-        redirectPath: ROLE_HOME_PATH[role],
+        mustChangePassword: Boolean(profile.must_change_password),
+        redirectPath: profile.must_change_password
+          ? "/change-password"
+          : ROLE_HOME_PATH[role],
       });
       res.cookies.delete(COOKIE_ROLE);
       res.cookies.delete(COOKIE_SCHOOL_ID);

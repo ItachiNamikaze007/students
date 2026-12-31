@@ -5,6 +5,12 @@ export async function GET(req: NextRequest) {
   const { searchParams, origin } = req.nextUrl;
   const code = searchParams.get("code");
   const tokenHash = searchParams.get("token_hash");
+  const nextRaw = searchParams.get("next");
+  const safeNext =
+    nextRaw && nextRaw.startsWith("/") && !nextRaw.startsWith("//")
+      ? nextRaw
+      : null;
+
   const type = searchParams.get("type") as
     | "signup"
     | "invite"
@@ -16,9 +22,7 @@ export async function GET(req: NextRequest) {
 
   const supabase = await createServerSupabaseClient();
   if (!supabase) {
-    return NextResponse.redirect(
-      `${origin}/login?error=verification_failed`
-    );
+    return NextResponse.redirect(`${origin}/login?error=verification_failed`);
   }
 
   let verified = false;
@@ -34,12 +38,19 @@ export async function GET(req: NextRequest) {
   }
 
   if (!verified) {
-    return NextResponse.redirect(
-      `${origin}/login?error=verification_failed`
-    );
+    return NextResponse.redirect(`${origin}/login?error=verification_failed`);
   }
 
-  // Sign out temporary exchange session so user signs in cleanly under their selected role tab
+  // Keep session signed in for password recovery redirect (/change-password)
+  if (safeNext === "/change-password" || type === "recovery") {
+    const target = safeNext || "/change-password";
+    const sep = target.includes("?") ? "&" : "?";
+    const res = NextResponse.redirect(`${origin}${target}${sep}recovery=1`);
+    res.cookies.delete("sp_mw_ctx");
+    return res;
+  }
+
+  // Sign out temporary exchange session so newly verified users sign in cleanly under their role tab
   await supabase.auth.signOut();
 
   const res = NextResponse.redirect(`${origin}/login?verified=1`);
