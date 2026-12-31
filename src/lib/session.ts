@@ -10,6 +10,7 @@ import {
 import { createServerSupabaseClient } from "./supabase/server";
 import { createAdminSupabaseClient } from "./supabase/admin";
 import { isDemoMode, isSupabaseConfigured } from "./supabase/config";
+import { isAuthorizedSuperAdmin } from "./super-admin-config";
 import { Profile, School, UserRole } from "@/types/database";
 import { getTodayISO } from "./utils";
 
@@ -57,6 +58,12 @@ export const getOptionalSessionContext = cache(async (): Promise<SessionContext 
         .single();
       if (profile && profile.is_active !== false) {
         const normalized = normalizeRole(profile.role) || "student";
+        if (
+          normalized === "super_admin" &&
+          !isAuthorizedSuperAdmin(user.email, normalized)
+        ) {
+          return null;
+        }
         const schoolRaw = Array.isArray(profile.school)
           ? profile.school[0]
           : profile.school;

@@ -116,14 +116,17 @@ async function run() {
     school = insertedSchool;
   }
 
-  // 2. Provision Super Admin, Principal & Teachers
-  const superAdminId = await ensureAuthUser({
-    email: "admin@schoolpulse.in",
-    fullName: "Vikramaditya Mehta",
-    role: "super_admin",
-    schoolId: school.id,
-    phone: "+91 98110 00001",
-  });
+  // 2. Provision optional Super Admin (only when SUPER_ADMIN_EMAIL env var is provided), Principal & Teachers
+  const superAdminEmail = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase();
+  const superAdminId = superAdminEmail
+    ? await ensureAuthUser({
+        email: superAdminEmail,
+        fullName: process.env.SUPER_ADMIN_NAME?.trim() || "Platform Super Admin",
+        role: "super_admin",
+        schoolId: school.id,
+        phone: null,
+      })
+    : null;
   const principalId = await ensureAuthUser({
     email: "principal@dpmsgwalior.edu.in",
     fullName: "Dr. Arvind Kulshreshtha",
@@ -413,7 +416,11 @@ async function run() {
 
   console.log("\n✅ Seed complete!");
   console.log("   School ID:", school.id);
-  console.log("   Super Admin (/super-admin/login):", "admin@schoolpulse.in /", DEMO_PASSWORD, `(uid: ${superAdminId})`);
+  if (superAdminEmail && superAdminId) {
+    console.log("   Super Admin (/super-admin/login):", `${superAdminEmail} /`, DEMO_PASSWORD, `(uid: ${superAdminId})`);
+  } else {
+    console.log("   Super Admin (/super-admin/login): Skipped (set SUPER_ADMIN_EMAIL to provision or manage in Supabase Auth)");
+  }
   console.log("   Principal (/login):              ", "principal@dpmsgwalior.edu.in /", DEMO_PASSWORD, `(uid: ${principalId})`);
   console.log("   Teacher 10-A (/login):           ", "anita.sharma@dpmsgwalior.edu.in (or TCH-101) /", DEMO_PASSWORD);
   console.log("   Teacher 10-B (/login):           ", "rajesh.verma@dpmsgwalior.edu.in (or TCH-102) /", DEMO_PASSWORD);

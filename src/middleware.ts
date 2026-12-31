@@ -6,6 +6,7 @@ import {
   ROLE_HOME_PATH,
 } from "@/lib/rbac-config";
 import { UserRole } from "@/types/database";
+import { isAuthorizedSuperAdmin } from "@/lib/super-admin-config";
 
 export const COOKIE_MW_CTX = "sp_mw_ctx";
 
@@ -122,12 +123,16 @@ export async function middleware(request: NextRequest) {
     .getAll()
     .some((c) => c.name.includes("auth-token") && Boolean(c.value));
 
+  const isSuperAdminRoute =
+    pathname.startsWith("/super-admin") && !isSuperAdminLogin;
+
   // Fall back to Supabase Auth session when configured and no demo cookie override
   if (!activeRole && isSupabaseConfigured() && hasSupabaseToken) {
-    // Fast-path: reuse HMAC-signed RBAC context cookie for 60s to avoid DB lookups on every navigation
-    const cached = await verifySignedCtx(
-      request.cookies.get(COOKIE_MW_CTX)?.value
-    );
+    // Fast-path: reuse HMAC-signed RBAC context cookie for 60s for non-super-admin routes
+    // /super-admin routes ALWAYS verify live Supabase MFA aal2 below
+    const cached = !isSuperAdminRoute
+      ? await verifySignedCtx(request.cookies.get(COOKIE_MW_CTX)?.value)
+      : null;
     if (cached) {
       activeRole = cached.role;
       subStatus = cached.subStatus;
@@ -170,7 +175,20 @@ export async function middleware(request: NextRequest) {
           .single();
 
         if (profile && profile.is_active !== false) {
-          activeRole = normalizeCookieRole(profile.role);
+          const resolvedRole = normalizeCookieRole(profile.role);
+
+          // Restrict Super Admin strictly to SUPER_ADMIN_EMAIL (fallback to role === 'super_admin')
+          if (
+            resolvedRole === "super_admin" &&
+            !isAuthorizedSuperAdmin(user.email, resolvedRole)
+          ) {
+            const deniedUrl = request.nextUrl.clone();
+            deniedUrl.pathname = "/login";
+            deniedUrl.searchParams.set("unauthorized", "1");
+            return NextResponse.redirect(deniedUrl);
+          }
+
+          activeRole = resolvedRole;
           mustChangePassword = Boolean(profile.must_change_password);
           const schoolObj = Array.isArray(profile.school)
             ? profile.school[0]
@@ -179,7 +197,20 @@ export async function middleware(request: NextRequest) {
             subStatus = schoolObj.subscription_status;
             trialEndsAt = schoolObj.trial_ends_at;
           }
-          if (activeRole) {
+
+          // Mandatory TOTP MFA (aal2) enforcement on /super-admin routes
+          if (isSuperAdminRoute && activeRole === "super_admin") {
+            const { data: aalData } =
+              await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+            if (aalData?.currentLevel !== "aal2") {
+              const mfaUrl = request.nextUrl.clone();
+              mfaUrl.pathname = "/super-admin/login";
+              mfaUrl.searchParams.set("mfa", "required");
+              return NextResponse.redirect(mfaUrl);
+            }
+          }
+
+          if (activeRole && !isSuperAdminRoute) {
             const payloadB64 = Buffer.from(
               JSON.stringify({
                 role: activeRole,
@@ -221,6 +252,10 @@ export async function middleware(request: NextRequest) {
   if (isSuperAdminLogin) {
     const destUrl = request.nextUrl.clone();
     if (activeRole === "super_admin") {
+      // Allow /super-admin/login to render Step 2 MFA verify/enroll unless already aal2
+      if (isSupabaseConfigured() && hasSupabaseToken) {
+        return response;
+      }
       destUrl.pathname = "/super-admin";
     } else {
       destUrl.pathname = ROLE_HOME_PATH[activeRole];

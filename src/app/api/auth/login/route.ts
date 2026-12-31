@@ -11,6 +11,7 @@ import {
   COOKIE_STUDENT_ID,
 } from "@/lib/session";
 import { isValidRole, ROLE_HOME_PATH } from "@/lib/rbac-config";
+import { isAuthorizedSuperAdmin } from "@/lib/super-admin-config";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { isDemoMode } from "@/lib/supabase/config";
@@ -145,11 +146,29 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      if (
+        dbRole === "super_admin" &&
+        !isAuthorizedSuperAdmin(data.user.email, dbRole)
+      ) {
+        await supabase.auth.signOut();
+        return NextResponse.json(
+          {
+            error:
+              "Forbidden: This email is not authorized for Super Admin access.",
+          },
+          { status: 403 }
+        );
+      }
+
+      const requiresMfa = dbRole === "super_admin";
       const res = NextResponse.json({
         ok: true,
         role: dbRole,
+        requiresMfa,
         mustChangePassword: Boolean(profile.must_change_password),
-        redirectPath: profile.must_change_password
+        redirectPath: requiresMfa
+          ? "/super-admin/login"
+          : profile.must_change_password
           ? "/change-password"
           : ROLE_HOME_PATH[role],
       });
