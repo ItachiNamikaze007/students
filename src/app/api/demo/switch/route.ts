@@ -36,6 +36,7 @@ export async function POST(req: NextRequest) {
       res.cookies.delete(COOKIE_PROFILE_ID);
       res.cookies.delete("sp_sub_status");
       res.cookies.delete("sp_trial_ends_at");
+      res.cookies.delete("sp_mw_ctx");
       return res;
     }
 

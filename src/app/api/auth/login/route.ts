@@ -96,9 +96,21 @@ export async function POST(req: NextRequest) {
       });
 
       if (error || !data.user) {
+        const msg = error?.message || "Invalid credentials.";
+        if (msg.toLowerCase().includes("email not confirmed")) {
+          return NextResponse.json(
+            { error: "Please verify your email address before signing in." },
+            { status: 403 }
+          );
+        }
+        return NextResponse.json({ error: msg }, { status: 401 });
+      }
+
+      if (!data.user.email_confirmed_at) {
+        await supabase.auth.signOut();
         return NextResponse.json(
-          { error: error?.message || "Invalid credentials." },
-          { status: 401 }
+          { error: "Please verify your email address before signing in." },
+          { status: 403 }
         );
       }
 
@@ -142,6 +154,7 @@ export async function POST(req: NextRequest) {
       res.cookies.delete(COOKIE_SCHOOL_ID);
       res.cookies.delete(COOKIE_PROFILE_ID);
       res.cookies.delete(COOKIE_STUDENT_ID);
+      res.cookies.delete("sp_mw_ctx");
       return res;
     }
 

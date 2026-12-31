@@ -97,7 +97,10 @@ export async function getAllSchoolsAsync(): Promise<{
   }
 
   const [schoolsRes, stuCountRes, waCountRes] = await Promise.all([
-    admin.from("schools").select("*").order("created_at", { ascending: false }),
+    admin
+      .from("schools")
+      .select("id, name, board, city, plan_tier, subscription_status, trial_ends_at, razorpay_sub_id, created_at")
+      .order("created_at", { ascending: false }),
     admin.from("students").select("id", { count: "exact", head: true }),
     admin.from("whatsapp_logs").select("id", { count: "exact", head: true }),
   ]);
@@ -137,22 +140,79 @@ export async function getSchoolSnapshotAsync(schoolId: string) {
     noticesRes,
     waRes,
   ] = await Promise.all([
-    admin.from("schools").select("*").eq("id", schoolId).single(),
-    admin.from("classes").select("*").eq("school_id", schoolId),
-    admin.from("profiles").select("*").eq("school_id", schoolId).eq("role", "teacher"),
-    admin.from("teacher_class_assignments").select("*").eq("school_id", schoolId),
-    admin.from("students").select("*").eq("school_id", schoolId).order("roll_no"),
-    admin.from("subjects").select("*").eq("school_id", schoolId),
-    admin.from("attendance_logs").select("*").eq("school_id", schoolId),
-    admin.from("marks").select("*").eq("school_id", schoolId),
-    admin.from("holidays").select("*").eq("school_id", schoolId),
-    admin.from("class_monitors").select("*").eq("school_id", schoolId),
-    admin.from("student_fees").select("*").eq("school_id", schoolId),
-    admin.from("substitute_assignments").select("*").eq("school_id", schoolId),
-    admin.from("audit_logs").select("*").eq("school_id", schoolId).order("created_at", { ascending: false }).limit(50),
-    admin.from("leave_requests").select("*").eq("school_id", schoolId).order("created_at", { ascending: false }),
-    admin.from("notices").select("*").eq("school_id", schoolId).order("created_at", { ascending: false }),
-    admin.from("whatsapp_logs").select("*").eq("school_id", schoolId).order("created_at", { ascending: false }).limit(100),
+    admin
+      .from("schools")
+      .select("id, name, board, city, plan_tier, subscription_status, trial_ends_at, razorpay_sub_id, created_at")
+      .eq("id", schoolId)
+      .single(),
+    admin
+      .from("classes")
+      .select("id, school_id, grade, section, class_teacher_id, academic_year")
+      .eq("school_id", schoolId),
+    admin
+      .from("profiles")
+      .select("id, school_id, role, full_name, phone, email, employee_id, is_active, created_at")
+      .eq("school_id", schoolId)
+      .eq("role", "teacher"),
+    admin
+      .from("teacher_class_assignments")
+      .select("teacher_id, class_id")
+      .eq("school_id", schoolId),
+    admin
+      .from("students")
+      .select("id, school_id, class_id, roll_no, admission_id, full_name, parent_name, parent_whatsapp, student_user_id, parent_user_id, is_active")
+      .eq("school_id", schoolId)
+      .order("roll_no"),
+    admin
+      .from("subjects")
+      .select("id, school_id, class_id, name, code, teacher_name, teacher_id")
+      .eq("school_id", schoolId),
+    admin
+      .from("attendance_logs")
+      .select("id, school_id, class_id, student_id, subject_id, date, status, marked_by, whatsapp_sent, created_at")
+      .eq("school_id", schoolId),
+    admin
+      .from("marks")
+      .select("id, school_id, class_id, subject_id, student_id, exam_name, score, max_score, is_absent, updated_by, updated_at")
+      .eq("school_id", schoolId),
+    admin
+      .from("holidays")
+      .select("id, school_id, date, title")
+      .eq("school_id", schoolId),
+    admin
+      .from("class_monitors")
+      .select("id, school_id, class_id, student_id, monitor_role, appointed_at")
+      .eq("school_id", schoolId),
+    admin
+      .from("student_fees")
+      .select("id, school_id, student_id, term_name, total_fee, paid_amount, due_amount, due_date, status, updated_at")
+      .eq("school_id", schoolId),
+    admin
+      .from("substitute_assignments")
+      .select("id, school_id, class_id, substitute_teacher_id, date, assigned_by, created_at")
+      .eq("school_id", schoolId),
+    admin
+      .from("audit_logs")
+      .select("id, school_id, actor_name, actor_role, action, target, details, created_at")
+      .eq("school_id", schoolId)
+      .order("created_at", { ascending: false })
+      .limit(50),
+    admin
+      .from("leave_requests")
+      .select("id, school_id, student_id, from_date, to_date, reason, status, created_at")
+      .eq("school_id", schoolId)
+      .order("created_at", { ascending: false }),
+    admin
+      .from("notices")
+      .select("id, school_id, class_id, title, category, posted_by_name, posted_by_role, created_at")
+      .eq("school_id", schoolId)
+      .order("created_at", { ascending: false }),
+    admin
+      .from("whatsapp_logs")
+      .select("id, school_id, student_id, phone, message, provider, receipt_id, status, error_detail, created_at")
+      .eq("school_id", schoolId)
+      .order("created_at", { ascending: false })
+      .limit(100),
   ]);
 
   const school = schoolRes.data as School;
@@ -382,8 +442,22 @@ export async function getParentStudentDataAsync(
     return getDemoParentStudentData(schoolId, studentId);
   }
 
-  const snapshot = await getSchoolSnapshotAsync(schoolId);
   const admin = createAdminSupabaseClient();
+  const [snapshot, extraRes] = await Promise.all([
+    getSchoolSnapshotAsync(schoolId),
+    admin
+      ? Promise.all([
+          admin
+            .from("subject_syllabus")
+            .select("id, subject_id, chapter_no, title, topics, status")
+            .eq("school_id", schoolId),
+          admin
+            .from("subject_materials")
+            .select("id, subject_id, title, kind, due_date, description, created_at")
+            .eq("school_id", schoolId),
+        ])
+      : Promise.resolve(null),
+  ]);
   const summary =
     snapshot.studentSummaries.find((s) => s.student.id === studentId) ||
     snapshot.studentSummaries[0];
@@ -525,16 +599,8 @@ export async function getParentStudentDataAsync(
   );
   const schoolNotices = visibleNotices.filter((n) => !n.class_id);
 
-  let syllabusChapters: SyllabusChapter[] = [];
-  let studyMaterials: StudyMaterialItem[] = [];
-  if (admin) {
-    const [sylRes, matRes] = await Promise.all([
-      admin.from("subject_syllabus").select("*").eq("school_id", schoolId),
-      admin.from("subject_materials").select("*").eq("school_id", schoolId),
-    ]);
-    syllabusChapters = (sylRes.data || []) as SyllabusChapter[];
-    studyMaterials = (matRes.data || []) as StudyMaterialItem[];
-  }
+  const syllabusChapters = (extraRes?.[0]?.data || []) as SyllabusChapter[];
+  const studyMaterials = (extraRes?.[1]?.data || []) as StudyMaterialItem[];
 
   return {
     ...snapshot,

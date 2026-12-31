@@ -78,7 +78,7 @@ export async function POST(req: NextRequest) {
         await admin.auth.admin.createUser({
           email,
           password: generatedPassword,
-          email_confirm: true,
+          email_confirm: false,
         });
 
       if (authErr || !createdAuth?.user) {
@@ -86,6 +86,21 @@ export async function POST(req: NextRequest) {
           { error: authErr?.message || "Failed to create teacher auth account." },
           { status: 500 }
         );
+      }
+
+      // Dispatch verification email via Supabase Auth
+      try {
+        const origin =
+          process.env.NEXT_PUBLIC_APP_URL ||
+          req.nextUrl.origin ||
+          "https://schoolpulse-ams.vercel.app";
+        await admin.auth.resend({
+          type: "signup",
+          email,
+          options: { emailRedirectTo: `${origin}/auth/callback` },
+        });
+      } catch {
+        // Teacher profile creation continues cleanly if email rate-limited
       }
 
       const teacherId = createdAuth.user.id;

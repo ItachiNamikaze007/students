@@ -93,11 +93,12 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const email = body.email.trim().toLowerCase();
       const generatedPassword = `Principal@${Math.floor(1000 + Math.random() * 9000)}`;
       const { data: authUser, error: authErr } = await admin.auth.admin.createUser({
-        email: body.email.trim().toLowerCase(),
+        email,
         password: generatedPassword,
-        email_confirm: true,
+        email_confirm: false,
       });
 
       if (authErr || !authUser.user) {
@@ -105,6 +106,21 @@ export async function POST(req: NextRequest) {
           { error: authErr?.message || "Failed to create principal auth user." },
           { status: 500 }
         );
+      }
+
+      // Dispatch verification email via Supabase Auth
+      try {
+        const origin =
+          process.env.NEXT_PUBLIC_APP_URL ||
+          req.nextUrl.origin ||
+          "https://schoolpulse-ams.vercel.app";
+        await admin.auth.resend({
+          type: "signup",
+          email,
+          options: { emailRedirectTo: `${origin}/auth/callback` },
+        });
+      } catch {
+        // Admin creation stays intact even if SMTP rate-limit triggers
       }
 
       const { data: principal } = await admin

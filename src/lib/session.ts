@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import {
@@ -33,7 +34,7 @@ function normalizeRole(raw: string | undefined): UserRole | null {
   return null;
 }
 
-export async function getOptionalSessionContext(): Promise<SessionContext | null> {
+export const getOptionalSessionContext = cache(async (): Promise<SessionContext | null> => {
   const cookieStore = await cookies();
   const roleCookie = normalizeRole(cookieStore.get(COOKIE_ROLE)?.value);
   const schoolCookie = cookieStore.get(COOKIE_SCHOOL_ID)?.value;
@@ -45,24 +46,30 @@ export async function getOptionalSessionContext(): Promise<SessionContext | null
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (user) {
+    if (user && user.email_confirmed_at) {
       const admin = createAdminSupabaseClient() || supabase;
       const { data: profile } = await admin
         .from("profiles")
-        .select("*")
+        .select(
+          "id, school_id, role, full_name, phone, email, employee_id, is_active, school:schools(id, name, board, city, plan_tier, subscription_status, trial_ends_at, razorpay_sub_id, created_at)"
+        )
         .eq("id", user.id)
         .single();
-      if (profile) {
+      if (profile && profile.is_active !== false) {
         const normalized = normalizeRole(profile.role) || "student";
-        const { data: school } = await admin
-          .from("schools")
-          .select("*")
-          .eq("id", profile.school_id)
-          .single();
-        if (school) {
+        const schoolRaw = Array.isArray(profile.school)
+          ? profile.school[0]
+          : profile.school;
+        if (schoolRaw) {
           let resolvedProfile: Profile = {
-            ...(profile as Profile),
+            id: profile.id,
+            school_id: profile.school_id,
             role: normalized,
+            full_name: profile.full_name,
+            phone: profile.phone,
+            email: profile.email,
+            employee_id: profile.employee_id,
+            is_active: profile.is_active,
           };
           let resolvedStudentId =
             studentCookie || "55555555-5555-4555-8555-555555550101";
@@ -120,7 +127,7 @@ export async function getOptionalSessionContext(): Promise<SessionContext | null
           return {
             mode: "supabase",
             user: resolvedProfile,
-            school: school as School,
+            school: schoolRaw as School,
             activeStudentId: resolvedStudentId,
           };
         }
@@ -196,7 +203,7 @@ export async function getOptionalSessionContext(): Promise<SessionContext | null
     school,
     activeStudentId,
   };
-}
+});
 
 export async function getSessionContext(): Promise<SessionContext> {
   const session = await getOptionalSessionContext();

@@ -7,6 +7,8 @@ import {
 } from "@/lib/rbac-config";
 import { UserRole } from "@/types/database";
 
+export const COOKIE_MW_CTX = "sp_mw_ctx";
+
 function normalizeCookieRole(raw: string | undefined): UserRole | null {
   if (!raw) return null;
   if (raw === "parent") return "student";
@@ -16,8 +18,68 @@ function normalizeCookieRole(raw: string | undefined): UserRole | null {
   return null;
 }
 
+const STATIC_EXT_RE = /\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|woff|woff2|ttf|txt)$/i;
+
+function getCacheSecret(): string {
+  return (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    "schoolpulse-mw-fallback-key"
+  );
+}
+
+async function signPayload(payloadB64: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(getCacheSecret()),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(payloadB64));
+  return Buffer.from(sig).toString("base64url");
+}
+
+async function verifySignedCtx(
+  rawCookie: string | undefined
+): Promise<{
+  role: UserRole;
+  subStatus?: string;
+  trialEndsAt?: string;
+} | null> {
+  if (!rawCookie || !rawCookie.includes(".")) return null;
+  const [payloadB64, sig] = rawCookie.split(".");
+  if (!payloadB64 || !sig) return null;
+  try {
+    const expected = await signPayload(payloadB64);
+    if (sig !== expected) return null;
+    const decoded = JSON.parse(
+      Buffer.from(payloadB64, "base64url").toString("utf8")
+    ) as { role?: string; subStatus?: string; trialEndsAt?: string; exp?: number };
+    if (!decoded.exp || Date.now() > decoded.exp) return null;
+    const role = normalizeCookieRole(decoded.role);
+    if (!role) return null;
+    return {
+      role,
+      subStatus: decoded.subStatus,
+      trialEndsAt: decoded.trialEndsAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  if (
+    pathname.startsWith("/_next") ||
+    pathname.startsWith("/api") ||
+    STATIC_EXT_RE.test(pathname)
+  ) {
+    return NextResponse.next();
+  }
 
   const isSuperAdminLogin =
     pathname === "/super-admin/login" ||
@@ -47,54 +109,81 @@ export async function middleware(request: NextRequest) {
     : undefined;
   let response = NextResponse.next({ request });
 
+  const hasSupabaseToken = request.cookies
+    .getAll()
+    .some((c) => c.name.includes("auth-token") && Boolean(c.value));
+
   // Fall back to Supabase Auth session when configured and no demo cookie override
-  if (!activeRole && isSupabaseConfigured()) {
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll() {
-            return request.cookies.getAll();
-          },
-          setAll(
-            cookiesToSet: Array<{
-              name: string;
-              value: string;
-              options: CookieOptions;
-            }>
-          ) {
-            cookiesToSet.forEach(({ name, value, options }) => {
-              request.cookies.set(name, value);
-              response.cookies.set(name, value, options);
-            });
-          },
-        },
-      }
+  if (!activeRole && isSupabaseConfigured() && hasSupabaseToken) {
+    // Fast-path: reuse HMAC-signed RBAC context cookie for 60s to avoid DB lookups on every navigation
+    const cached = await verifySignedCtx(
+      request.cookies.get(COOKIE_MW_CTX)?.value
     );
+    if (cached) {
+      activeRole = cached.role;
+      subStatus = cached.subStatus;
+      trialEndsAt = cached.trialEndsAt;
+    } else {
+      const supabase = createServerClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+        {
+          cookies: {
+            getAll() {
+              return request.cookies.getAll();
+            },
+            setAll(
+              cookiesToSet: Array<{
+                name: string;
+                value: string;
+                options: CookieOptions;
+              }>
+            ) {
+              cookiesToSet.forEach(({ name, value, options }) => {
+                request.cookies.set(name, value);
+                response.cookies.set(name, value, options);
+              });
+            },
+          },
+        }
+      );
 
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
 
-    if (user) {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role, school_id")
-        .eq("id", user.id)
-        .single();
+      if (user && user.email_confirmed_at) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("role, is_active, school:schools(subscription_status, trial_ends_at)")
+          .eq("id", user.id)
+          .single();
 
-      if (profile) {
-        activeRole = normalizeCookieRole(profile.role);
-        if (profile.school_id) {
-          const { data: school } = await supabase
-            .from("schools")
-            .select("subscription_status, trial_ends_at")
-            .eq("id", profile.school_id)
-            .single();
-          if (school) {
-            subStatus = school.subscription_status;
-            trialEndsAt = school.trial_ends_at;
+        if (profile && profile.is_active !== false) {
+          activeRole = normalizeCookieRole(profile.role);
+          const schoolObj = Array.isArray(profile.school)
+            ? profile.school[0]
+            : profile.school;
+          if (schoolObj) {
+            subStatus = schoolObj.subscription_status;
+            trialEndsAt = schoolObj.trial_ends_at;
+          }
+          if (activeRole) {
+            const payloadB64 = Buffer.from(
+              JSON.stringify({
+                role: activeRole,
+                subStatus,
+                trialEndsAt,
+                exp: Date.now() + 60_000,
+              })
+            ).toString("base64url");
+            const sig = await signPayload(payloadB64);
+            response.cookies.set(COOKIE_MW_CTX, `${payloadB64}.${sig}`, {
+              httpOnly: true,
+              sameSite: "lax",
+              path: "/",
+              maxAge: 60,
+            });
           }
         }
       }

@@ -235,6 +235,42 @@ export function PrincipalDashboardClient({
         </div>
       )}
 
+      {/* Principal CSV Data Export Bar */}
+      <Card>
+        <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="space-y-0.5">
+            <h2 className="text-sm font-semibold flex items-center gap-2">
+              <Download className="h-4 w-4 text-emerald-500" />
+              Export School Data (CSV)
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Download tenant-isolated school records scoped strictly to {school.name}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { type: "students", label: "Export Students CSV" },
+                { type: "attendance", label: "Export Attendance CSV" },
+                { type: "marks", label: "Export Marks CSV" },
+                { type: "fees", label: "Export Fees CSV" },
+              ] as const
+            ).map((item) => (
+              <a
+                key={item.type}
+                href={`/api/principal/export?type=${item.type}`}
+                download
+                data-testid={`export-csv-${item.type}`}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                <Download className="h-3.5 w-3.5 text-emerald-500" />
+                {item.label}
+              </a>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
       {/* 4 KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>

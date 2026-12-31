@@ -92,6 +92,8 @@ export function LoginClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextParam = searchParams.get("next");
+  const verifiedParam = searchParams.get("verified") === "1";
+  const errorParam = searchParams.get("error");
 
   const [activeTab, setActiveTab] = useState<RoleTab>("student");
   const [identifier, setIdentifier] = useState("");
@@ -272,9 +274,21 @@ export function LoginClient() {
 
           {/* Login Card */}
           <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 space-y-5 shadow-xl">
-            {error && (
+            {verifiedParam && (
+              <div
+                data-testid="email-verified-banner"
+                className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300"
+              >
+                Email verified successfully! You may now sign in with your credentials.
+              </div>
+            )}
+
+            {(error || errorParam === "verification_failed" || errorParam === "unverified") && (
               <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-                {error}
+                {error ||
+                  (errorParam === "unverified"
+                    ? "Please verify your email address before signing in."
+                    : "Email verification link is invalid or expired. Please request a new link.")}
               </div>
             )}
 
