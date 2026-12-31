@@ -62,10 +62,25 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { error: authErr } = await admin.auth.admin.updateUserById(
-      session.user.id,
-      { password: newPassword }
-    );
+    // Update password on the active user session first so GoTrue does not invalidate current session cookies
+    let authErr: { message?: string } | null = null;
+    if (supabase) {
+      const { error: userUpdateErr } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+      if (userUpdateErr) {
+        authErr = userUpdateErr;
+      }
+    } else {
+      const { error: adminUpdateErr } = await admin.auth.admin.updateUserById(
+        session.user.id,
+        { password: newPassword }
+      );
+      if (adminUpdateErr) {
+        authErr = adminUpdateErr;
+      }
+    }
+
     if (authErr) {
       return NextResponse.json(
         { error: authErr.message || "Failed to update password." },
@@ -85,9 +100,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Keep user session valid with new password / refresh if client exists
+    // Re-establish fresh session cookies so middleware immediately accepts the next navigation
     if (supabase) {
-      await supabase.auth.refreshSession().catch(() => {});
+      await supabase.auth
+        .signInWithPassword({
+          email: session.user.email,
+          password: newPassword,
+        })
+        .catch(() => {});
     }
 
     const res = NextResponse.json({
